@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Page 2 - Speech to Text</title>
+
+    <link rel="stylesheet" href="../static/page2.css" />
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Josefin+Slab&display=swap" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/5.15.3/css/all.min.css" rel="stylesheet">
+</head>
+
+<body>
+
+    <!-- Floating shapes -->
+    <div class="floating-shapes">
+        <span class="shape shape1"></span>
+        <span class="shape shape2"></span>
+        <span class="shape shape3"></span>
+        <span class="shape shape4"></span>
+        <span class="shape shape5"></span>
+    </div>
+
+    <!-- Back button -->
+    <a href="sel_page.html" class="back-btn">
+        <i class="fas fa-arrow-left"></i>
+    </a>
+
+    <h5 class="head">Press to record your voice</h5>
+
+    <!-- Mic -->
+    <div class="mic-container">
+        <button id="mic-btn" class="mic-btn">
+            <i class="fas fa-microphone mic-icon"></i>
+        </button>
+    </div>
+
+    <!-- Waveform -->
+    <canvas id="waveform"></canvas>
+
+    <!-- Recorded audio output -->
+    <audio id="recordedAudio" controls style="display:none; margin-top:20px;"></audio>
+
+    <a id="downloadLink"
+       download="stuttered_voice.webm"
+       style="display:none; margin-top:10px; color:white;">
+        Download recorded voice
+    </a>
+
+    <!-- Process button -->
+    <button id="clear-speech-btn" class="clear-btn">Get Clear Speech</button>
+
+    <!-- Navigation -->
+    <div style="display:flex; gap:15px; justify-content:center; margin-top:20px;">
+        <a href="/chatbot.html"><button class="nav-btn">Chatbot</button></a>
+        <a href="/practice_mode.html"><button class="nav-btn">Practice Mode</button></a>
+        <a href="/dashboard.html"><button class="nav-btn">My Progress</button></a>
+    </div>
+
+    <script>
+        const micBtn = document.getElementById("mic-btn");
+        const clearSpeechBtn = document.getElementById("clear-speech-btn");
+        const canvas = document.getElementById("waveform");
+        const ctx = canvas.getContext("2d");
+
+        let audioContext, analyser, microphone, dataArray, animationFrame;
+        let mediaRecorder, recordedChunks = [], recordedBlob;
+        let finalTranscript = "";
+        let isListening = false;
+
+        function resizeCanvas() {
+            canvas.width = window.innerWidth;
+            canvas.height = 100;
+        }
+        resizeCanvas();
+        window.addEventListener("resize", resizeCanvas);
+
+        // ---------- Speech Recognition ----------
+        const recognition = new (window.SpeechRecognition || window.webkitSpeechRecognition)();
+        recognition.continuous = true;
+        recognition.interimResults = true;
+        recognition.lang = "en-US";
+
+        recognition.onresult = (event) => {
+            for (let i = event.resultIndex; i < event.results.length; i++) {
+                if (event.results[i].isFinal) {
+                    finalTranscript += event.results[i][0].transcript.trim() + "\n";
+                }
+            }
+        };
+
+        // ---------- Audio Visualization + Recording ----------
+        function startRecording() {
+            audioContext = new (window.AudioContext || window.webkitAudioContext)();
+            analyser = audioContext.createAnalyser();
+            analyser.fftSize = 2048;
+            dataArray = new Uint8Array(analyser.frequencyBinCount);
+
+            navigator.mediaDevices.getUserMedia({ audio: true }).then(stream => {
+
+                // Waveform
+                microphone = audioContext.createMediaStreamSource(stream);
+                microphone.connect(analyser);
+                animateWaveform();
+
+                // Recorder
+                recordedChunks = [];
+                mediaRecorder = new MediaRecorder(stream);
+
+                mediaRecorder.ondataavailable = e => {
+                    if (e.data.size > 0) recordedChunks.push(e.data);
+                };
+
+                mediaRecorder.onstop = () => {
+                    recordedBlob = new Blob(recordedChunks, { type: "audio/webm" });
+                    const url = URL.createObjectURL(recordedBlob);
+
+                    const audio = document.getElementById("recordedAudio");
+                    const link = document.getElementById("downloadLink");
+
+                    audio.src = url;
+                    audio.style.display = "block";
+
+                    link.href = url;
+                    link.style.display = "block";
+                };
+
+                mediaRecorder.start();
+            });
+        }
+
+        function stopRecording() {
+            cancelAnimationFrame(animationFrame);
+            if (mediaRecorder && mediaRecorder.state !== "inactive") {
+                mediaRecorder.stop();
+            }
+        }
+
+        function animateWaveform() {
+            animationFrame = requestAnimationFrame(animateWaveform);
+            analyser.getByteTimeDomainData(dataArray);
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            ctx.beginPath();
+            ctx.lineWidth = 2;
+            ctx.strokeStyle = "#6cc7da";
+
+            const sliceWidth = canvas.width / dataArray.length;
+            let x = 0;
+
+            for (let i = 0; i < dataArray.length; i++) {
+                const y = (dataArray[i] / 128.0) * canvas.height / 2;
+                i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+                x += sliceWidth;
+            }
+
+            ctx.stroke();
+        }
+
+        // ---------- Mic Button ----------
+        micBtn.addEventListener("click", () => {
+            if (!isListening) {
+                finalTranscript = "";
+                recognition.start();
+                startRecording();
+                micBtn.classList.add("listening");
+                isListening = true;
+            } else {
+                recognition.stop();
+                stopRecording();
+                micBtn.classList.remove("listening");
+                isListening = false;
+            }
+        });
+
+        // ---------- Send text to backend ----------
+        clearSpeechBtn.addEventListener("click", async () => {
+            if (!finalTranscript.trim()) {
+                alert("Please record speech first");
+                return;
+            }
+
+            const response = await fetch("/process_text_llm", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ text: finalTranscript })
+            });
+
+            const data = await response.json();
+            localStorage.setItem("correctedSpeech", data.corrected_text);
+            window.location.href = "index3.html";
+        });
+    </script>
+
+</body>
+</html>

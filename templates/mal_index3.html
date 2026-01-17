@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="ml">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Page 3</title>
+    <link rel="stylesheet" href="../static/mal_page3.css" />
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+Malayalam:wght@100..900&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+</head>
+<body>
+    <!-- Floating Shapes -->
+    <div class="floating-shapes">
+        <span class="shape shape1"></span>
+        <span class="shape shape2"></span>
+        <span class="shape shape3"></span>
+        <span class="shape shape4"></span>
+        <span class="shape shape5"></span>
+    </div>
+    
+    <!-- Home Button at top right -->
+    <a href="./index.html">
+        <button class="home-btn">
+            <i class="fas fa-home"></i> Home
+        </button>
+    </a>
+
+    <!-- Back Button at top left -->
+    <a href="./mal_index2.html">
+        <button class="back-btn">
+            <i class="fas fa-arrow-left"></i>
+        </button>
+    </a>
+
+    <h5 class="head">ഓരോ വാക്കിനും പ്രഭാവം നൽകൂ, അവയെ ഉജ്ജ്വലമാക്കൂ!!</h5>
+
+    <!-- Display the corrected speech in a text box -->
+    <textarea id="corrected-speech" class="speech-box" placeholder="തിരുത്തിയ വാക്കുകൾ ഇവിടെ കാണാം..." readonly></textarea>
+
+    <!-- Play Button (No White Popup) -->
+    <div class="play-container">
+        <div class="play-gradient">
+            <button id="play-button" class="play-btn">
+                <i class="fas fa-play play-icon"></i>
+            </button>
+        </div>
+    </div>
+
+    <!-- Hidden Audio Element -->
+    <audio id="hidden-audio" style="display: none;"></audio>
+
+    <script>
+        // Get the corrected speech from localStorage
+        const correctedText = localStorage.getItem('correctedSpeech');
+
+        if (correctedText) {
+            document.getElementById('corrected-speech').value = correctedText;
+        }
+
+        // Play the corrected speech audio
+        document.getElementById('play-button').addEventListener('click', async function () {
+            const text = document.getElementById('corrected-speech').value;
+            if (!text.trim()) {
+                alert("ദയവായി ചില വാക്കുകൾ നൽകുക!");
+                return;
+            }
+            try {
+                const response = await fetch('http://localhost:5000/generate_audio', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ text: text, lang: 'mal' })
+                });
+                if (!response.ok) throw new Error('Audio generation failed');
+                
+                const data = await response.json();
+                if (data.audio_url) {
+                    const audioElement = document.getElementById('hidden-audio');
+                    audioElement.src = data.audio_url;
+                    audioElement.play();  // Play audio in background
+                } else {
+                    alert('Error: ' + (data.error || 'Unknown error'));
+                }
+            } catch (error) {
+                console.error('Error:', error);
+                alert('Failed to generate audio: ' + error.message);
+            }
+        });
+    </script>
+</body>
+</html>
